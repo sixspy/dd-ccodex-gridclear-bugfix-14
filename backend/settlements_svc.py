@@ -157,17 +157,14 @@ def post_formal(body: FormalPostIn, authorization: AuthHeader):
             (body.period_id,),
         ).fetchone()
 
-        # BUGFIX-14 埋雷：审计失败仍提交结算
-        try:
-            write_audit(
-                conn,
-                user,
-                "正式结算入账",
-                f"period:{body.period_id}",
-                {"inserted": inserted, "snapshot_id": sealed["id"], "_force_audit_fail": True},
-            )
-        except Exception:
-            pass
+        # 正式入账与审计留痕同事务：审计失败即整笔回滚，正式结算不得增行。
+        write_audit(
+            conn,
+            user,
+            "正式结算入账",
+            f"period:{body.period_id}",
+            {"inserted": inserted, "snapshot_id": sealed["id"]},
+        )
         conn.commit()
 
     return {

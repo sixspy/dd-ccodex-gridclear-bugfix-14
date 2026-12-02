@@ -1,5 +1,5 @@
 export const imbalanceView = `
-<section class="view imbalance" v-if="tab===4">
+<section class="view imbalance" v-if="tab===5">
   <header class="view-head"><h2>偏差考核</h2><p class="muted">草案试算与正式罚没入账</p></header>
   <form class="inline-form" v-if="canDispatch" @submit.prevent="assessFormal">
     <select v-model.number="imbForm.period_id"><option v-for="p in periods" :key="p.id" :value="p.id">{{p.period_code}}</option></select>

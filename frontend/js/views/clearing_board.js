@@ -5,11 +5,14 @@ export const clearingBoardView = `
     <select v-model.number="selectedPeriod" @change="loadPeriodBoard">
       <option v-for="p in periods" :key="p.id" :value="p.id">{{ p.trade_date }} {{ p.period_code }}</option>
     </select>
-    <button class="btn accent" v-if="canDispatch" @click="doCloseGate">关申报闸</button>
-    <button class="btn" v-if="canDispatch" @click="doFormalRun">正式出清</button>
+    <button class="btn accent" v-if="canDispatch" @click="doCloseGate" :disabled="board && !board.cap_aligned">关申报闸</button>
+    <button class="btn" v-if="canDispatch" @click="doFormalRun" :disabled="board && !board.cap_aligned">正式出清</button>
     <button class="btn ghost" v-if="canDispatch" @click="doTrialRun">试算出清</button>
     <button class="btn" v-if="canDispatch" @click="doSealLatest">封存最近快照</button>
   </div>
+  <p class="hint danger-hint" v-if="board && !board.cap_aligned">
+    额定与申报上限未对齐：{{ capBlockerText }}，闸口禁止放行，须先同步上限。
+  </p>
   <div class="kpi-grid" v-if="board">
     <motion-card v-for="k in boardKpis" :key="k.label" :label="k.label" :value="k.value"/>
   </div>

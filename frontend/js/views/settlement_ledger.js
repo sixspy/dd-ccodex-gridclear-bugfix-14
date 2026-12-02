@@ -1,5 +1,5 @@
 export const settlementLedgerView = `
-<section class="view settlement-ledger" v-if="tab===2">
+<section class="view settlement-ledger" v-if="tab===3">
   <header class="view-head"><h2>结算流水</h2><p class="muted">草案、升正与正式入账</p></header>
   <div class="toolbar">
     <select v-model.number="selectedPeriod"><option v-for="p in periods" :key="p.id" :value="p.id">{{p.period_code}}</option></select>

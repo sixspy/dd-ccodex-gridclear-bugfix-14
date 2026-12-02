@@ -1,5 +1,5 @@
 export const congestionView = `
-<section class="view congestion" v-if="tab===3">
+<section class="view congestion" v-if="tab===4">
   <header class="view-head"><h2>阻塞锁</h2><p class="muted">断面越限处置与入账互锁</p></header>
   <table class="data-table">
     <thead><tr><th>交易日</th><th>时段</th><th>状态</th><th>锁定人</th><th>操作</th></tr></thead>

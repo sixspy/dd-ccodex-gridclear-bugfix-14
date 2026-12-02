@@ -594,3 +594,93 @@ select {
 .compact th {
   padding: 0.4rem 0.5rem;
 }
+
+/* BUGFIX-14 额定/申报上限同屏对照 */
+.pill.ok {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.pill.danger {
+  border-color: var(--danger);
+  color: var(--danger);
+}
+
+.pill.open {
+  border-color: var(--warn);
+  color: var(--warn);
+}
+
+.section-title {
+  margin: 1.5rem 0 0.75rem;
+  font-size: 1rem;
+  color: var(--text-muted);
+}
+
+.gate tr.blocked {
+  background: rgba(255, 107, 107, 0.07);
+}
+
+.gate .block-code {
+  display: block;
+  color: var(--danger);
+  font-size: 0.78rem;
+}
+
+.unit-card.misaligned,
+.bid-card.misaligned {
+  border-color: var(--danger);
+}
+
+.cap-note {
+  margin: 0.65rem 0 0;
+  font-size: 0.8rem;
+}
+
+.cap-note.ok {
+  color: var(--accent);
+}
+
+.cap-note.danger {
+  color: var(--danger);
+}
+
+.cap-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  margin-top: 0.6rem;
+}
+
+.cap-actions input {
+  width: 90px;
+  padding: 0.3rem 0.5rem;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg-deep);
+  color: var(--text);
+}
+
+.cap-line {
+  margin: 0.35rem 0;
+  font-size: 0.78rem;
+  color: var(--danger);
+}
+
+.cap-sum {
+  margin: 0.5rem 0 0;
+  font-size: 0.76rem;
+  color: var(--text-muted);
+}
+
+.hint.danger-hint {
+  border-left: 3px solid var(--danger);
+  color: var(--danger);
+  padding-left: 0.75rem;
+  margin-bottom: 1rem;
+}
+
+.btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}

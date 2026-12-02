@@ -1,5 +1,6 @@
 import { createApi } from "./api.js";
 import { clearingBoardView } from "./views/clearing_board.js";
+import { gateView } from "./views/gate_view.js";
 import { bidCurvesView } from "./views/bid_curves.js";
 import { settlementLedgerView } from "./views/settlement_ledger.js";
 import { congestionView } from "./views/congestion_view.js";
@@ -51,6 +52,7 @@ const shellTemplate = `
       <p class="flash ok" v-if="actionOk">{{ actionOk }}</p>
       <p class="flash err" v-if="actionErr">{{ actionErr }}</p>
       ${clearingBoardView}
+      ${gateView}
       ${bidCurvesView}
       ${settlementLedgerView}
       ${congestionView}
@@ -78,6 +80,7 @@ createApp({
     const tab = ref(0);
     const nav = [
       "出清看板",
+      "申报闸",
       "申报曲线",
       "结算流水",
       "阻塞锁",
@@ -99,6 +102,9 @@ createApp({
     const imbalanceRows = ref([]);
     const marketDays = ref([]);
     const units = ref([]);
+    const gateRows = ref([]);
+    const capRows = ref([]);
+    const ratedDraft = ref({});
     const participantRows = ref([]);
     const auditRows = ref([]);
     const stubErr = ref("");
@@ -149,10 +155,23 @@ createApp({
           unit: b.unit_code,
           fuel: b.fuel_type,
           segments: [],
+          total_qty: 0,
+          cap_synced: b.cap_synced,
+          rated_mw: b.rated_mw,
+          declared_cap_mw: b.declared_cap_mw,
         };
         map[b.unit_code].segments.push(b);
+        map[b.unit_code].total_qty += Number(b.quantity_mwh);
       }
       return Object.values(map);
+    });
+
+    const capBlockerText = computed(() => {
+      const b = board.value && board.value.cap_blockers;
+      if (!b || !b.length) return "";
+      return b
+        .map((x) => x.unit_code + " 额定" + x.rated_mw + " / 上限" + x.declared_cap_mw)
+        .join("；");
     });
 
     const filteredLedger = computed(() =>
@@ -221,6 +240,8 @@ createApp({
         loadImbalance(),
         loadCalendar(),
         loadUnits(),
+        loadGates(),
+        loadGateCaps(),
         loadParticipants(),
         loadAudits(),
         loadRuns(),
@@ -252,6 +273,12 @@ createApp({
     }
     async function loadUnits() {
       units.value = (await api.units()).items;
+    }
+    async function loadGates() {
+      gateRows.value = (await api.gates()).items;
+    }
+    async function loadGateCaps() {
+      capRows.value = (await api.gateCaps()).items;
     }
     async function loadParticipants() {
       participantRows.value = (await api.participants()).items;
@@ -327,6 +354,38 @@ createApp({
         });
         flashOk("报价段已保存");
         await loadBids();
+        await loadUnits();
+        await loadGateCaps();
+      } catch (e) {
+        flashErr(e);
+      }
+    }
+    async function doChangeRated(unitCode) {
+      try {
+        const rated = ratedDraft.value[unitCode];
+        if (!rated || rated <= 0) throw new Error("请输入新的额定出力");
+        const res = await api.changeRated(unitCode, rated, "页面改额定");
+        flashOk(
+          res.cap_synced
+            ? "额定已变更且上限已同步"
+            : "额定已变更，影子上限待升正；闸口仍按旧上限拦截"
+        );
+        await loadUnits();
+        await loadGateCaps();
+        await loadGates();
+        await loadPeriodBoard();
+      } catch (e) {
+        flashErr(e);
+      }
+    }
+    async function doSyncCap(unitCode) {
+      try {
+        const res = await api.syncCap(unitCode);
+        flashOk("申报上限已升正：" + res.declared_cap_mw + " MW");
+        await loadUnits();
+        await loadGateCaps();
+        await loadGates();
+        await loadPeriodBoard();
       } catch (e) {
         flashErr(e);
       }
@@ -404,6 +463,10 @@ createApp({
       imbForm,
       marketDays,
       units,
+      gateRows,
+      capRows,
+      ratedDraft,
+      capBlockerText,
       participantRows,
       auditRows,
       stubErr,
@@ -420,6 +483,8 @@ createApp({
       doPostFormal,
       doPromote,
       submitBid,
+      doChangeRated,
+      doSyncCap,
       barWidth,
       lockRow,
       assessFormal,

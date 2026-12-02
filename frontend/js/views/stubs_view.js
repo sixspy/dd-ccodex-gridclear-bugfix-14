@@ -1,5 +1,5 @@
 export const stubsView = `
-<section class="view stubs" v-if="tab===8">
+<section class="view stubs" v-if="tab===9">
   <header class="view-head"><h2>外部桥接空桩</h2><p class="muted">SCADA 表计与 CIM 拓扑尚未接入</p></header>
   <div class="stub-panels">
     <article class="stub-card">

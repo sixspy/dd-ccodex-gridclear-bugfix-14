@@ -95,6 +95,32 @@ CREATE TABLE IF NOT EXISTS generating_units(
   FOREIGN KEY(owner_key) REFERENCES participants(participant_key)
 );
 
+CREATE TABLE IF NOT EXISTS declare_caps(
+  unit_code TEXT PRIMARY KEY,
+  cap_mw REAL NOT NULL,
+  source_rated_mw REAL NOT NULL,
+  updated_at TEXT NOT NULL,
+  updated_by TEXT NOT NULL,
+  FOREIGN KEY(unit_code) REFERENCES generating_units(unit_code)
+);
+
+CREATE TABLE IF NOT EXISTS shadow_caps(
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  unit_code TEXT NOT NULL,
+  base_cap_mw REAL NOT NULL,
+  proposed_rated_mw REAL NOT NULL,
+  proposed_cap_mw REAL NOT NULL,
+  status TEXT NOT NULL DEFAULT 'pending',
+  created_at TEXT NOT NULL,
+  created_by TEXT NOT NULL,
+  promoted_at TEXT,
+  promoted_by TEXT,
+  FOREIGN KEY(unit_code) REFERENCES generating_units(unit_code)
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS ux_shadow_caps_pending
+  ON shadow_caps(unit_code) WHERE status='pending';
+
 CREATE TABLE IF NOT EXISTS bid_segments(
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   period_id INTEGER NOT NULL,
@@ -216,7 +242,7 @@ def write_audit(
     target: str,
     payload: dict | None = None,
 ) -> None:
-    # BUGFIX-14 埋雷：审计写入失败（可由调用方吞掉）
+    # 故障注入点：审计写入失败须由调用方回滚，不得吞掉后继续提交。
     if payload and payload.get("_force_audit_fail"):
         raise RuntimeError("audit write failed")
     conn.execute(
@@ -373,6 +399,19 @@ def seed_bids(conn: sqlite3.Connection) -> None:
         )
 
 
+def seed_declare_caps(conn: sqlite3.Connection) -> None:
+    """正式申报上限初值与机组额定同源；此后须与额定同步升正。"""
+    rows = conn.execute(
+        "SELECT unit_code, rated_mw, created_at FROM generating_units"
+    ).fetchall()
+    for r in rows:
+        conn.execute(
+            """INSERT OR IGNORE INTO declare_caps(unit_code,cap_mw,source_rated_mw,updated_at,updated_by)
+               VALUES (?,?,?,?,?)""",
+            (r["unit_code"], float(r["rated_mw"]), float(r["rated_mw"]), now_iso(), "seed"),
+        )
+
+
 def seed_gate_rows(conn: sqlite3.Connection) -> None:
     rows = conn.execute(
         "SELECT id, gate_state FROM delivery_periods ORDER BY id"
@@ -394,6 +433,7 @@ def init_db() -> None:
         seed_users(conn)
         seed_market(conn)
         seed_participants_and_units(conn)
+        seed_declare_caps(conn)
         seed_bids(conn)
         seed_gate_rows(conn)
         conn.commit()
@@ -448,3 +488,49 @@ def congestion_is_locked(conn: sqlite3.Connection, period_id: int) -> bool:
         "SELECT locked FROM congestion_locks WHERE period_id=?", (period_id,)
     ).fetchone()
     return bool(row and row["locked"] == 1)
+
+
+def declared_cap_mw(conn: sqlite3.Connection, unit_code: str) -> float | None:
+    """正式申报上限；无上限记录时返回 None（不得拿额定冒充）。"""
+    row = conn.execute(
+        "SELECT cap_mw FROM declare_caps WHERE unit_code=?", (unit_code,)
+    ).fetchone()
+    return float(row["cap_mw"]) if row else None
+
+
+def pending_shadow_cap(conn: sqlite3.Connection, unit_code: str) -> sqlite3.Row | None:
+    return conn.execute(
+        """SELECT * FROM shadow_caps WHERE unit_code=? AND status='pending'
+           ORDER BY id DESC LIMIT 1""",
+        (unit_code,),
+    ).fetchone()
+
+
+def cap_blockers(conn: sqlite3.Connection, period_id: int) -> list[dict[str, Any]]:
+    """列出该时段内「额定已变、申报上限未同步」的机组，供闸口拦截与页面同屏对照。"""
+    units = conn.execute(
+        """SELECT DISTINCT bs.unit_code
+           FROM bid_segments bs
+           WHERE bs.period_id=?""",
+        (period_id,),
+    ).fetchall()
+    blockers: list[dict[str, Any]] = []
+    for u in units:
+        code = u["unit_code"]
+        rated = conn.execute(
+            "SELECT rated_mw FROM generating_units WHERE unit_code=?", (code,)
+        ).fetchone()
+        cap = declared_cap_mw(conn, code)
+        shadow = pending_shadow_cap(conn, code)
+        if rated is None:
+            continue
+        if cap is None or abs(float(rated["rated_mw"]) - cap) > 1e-6:
+            blockers.append(
+                {
+                    "unit_code": code,
+                    "rated_mw": float(rated["rated_mw"]),
+                    "declared_cap_mw": cap,
+                    "pending_cap_mw": float(shadow["proposed_cap_mw"]) if shadow else None,
+                }
+            )
+    return blockers

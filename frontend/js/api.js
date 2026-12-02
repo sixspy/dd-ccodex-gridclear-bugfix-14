@@ -38,7 +38,15 @@ export function createApi(tokenRef) {
     bids: (periodId) => request(`/api/market/bids/${periodId}`),
     dashboard: (periodId) => request(`/api/market/dashboard/${periodId}`),
     gates: () => request("/api/gates"),
+    gateCaps: () => request("/api/gates/caps"),
     closeGate: (pid) => request(`/api/gates/${pid}/close`, { method: "POST" }),
+    changeRated: (unitCode, ratedMw, reason) =>
+      request(`/api/market/units/${unitCode}/rated`, {
+        method: "POST",
+        body: { rated_mw: ratedMw, reason },
+      }),
+    syncCap: (unitCode) =>
+      request(`/api/market/units/${unitCode}/cap/sync`, { method: "POST", body: {} }),
     runClearing: (payload) => request("/api/clearings/run", { method: "POST", body: payload }),
     snapshots: () => request("/api/snapshots"),
     sealSnapshot: (id) => request(`/api/snapshots/${id}/seal`, { method: "POST" }),

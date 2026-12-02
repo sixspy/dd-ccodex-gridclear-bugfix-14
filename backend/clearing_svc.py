@@ -8,7 +8,7 @@ from pydantic import BaseModel, Field
 
 from auth import AuthHeader, require_dispatcher
 from clearing_engine import merit_order_clear, replay_clearing_audit, validate_segment_curve
-from db import connect, gate_is_closed, now_iso, write_audit
+from db import cap_blockers, connect, gate_is_closed, now_iso, write_audit
 
 router = APIRouter(tags=["clearing"])
 
@@ -48,6 +48,15 @@ def run_clearing(body: RunClearingIn, authorization: AuthHeader):
 
         if body.run_mode == "formal" and not gate_is_closed(conn, body.period_id):
             raise HTTPException(409, "申报闸未关，禁止正式出清")
+
+        if body.run_mode == "formal":
+            blockers = cap_blockers(conn, body.period_id)
+            if blockers:
+                codes = ", ".join(b["unit_code"] for b in blockers)
+                raise HTTPException(
+                    409,
+                    f"额定出力与申报上限未对齐（{codes}），禁止正式出清按旧上限放行",
+                )
 
         segments = conn.execute(
             """SELECT unit_code, segment_no, price_yuan_mwh, quantity_mwh

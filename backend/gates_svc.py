@@ -4,7 +4,7 @@ from __future__ import annotations
 from fastapi import APIRouter, HTTPException
 
 from auth import AuthHeader, require_dispatcher
-from db import connect, gate_is_closed, now_iso, write_audit, write_history
+from db import cap_blockers, connect, gate_is_closed, now_iso, write_audit, write_history
 
 router = APIRouter(tags=["gates"])
 
@@ -23,7 +23,15 @@ def list_gates(authorization: AuthHeader):
                JOIN market_days md ON md.id=dp.market_day_id
                ORDER BY md.trade_date, dp.hour_start"""
         ).fetchall()
-    return {"items": [dict(r) for r in rows]}
+        items = []
+        for r in rows:
+            item = dict(r)
+            blockers = cap_blockers(conn, r["period_id"])
+            item["cap_blockers"] = blockers
+            item["cap_aligned"] = not blockers
+            item["cap_blocked"] = bool(blockers)
+            items.append(item)
+    return {"items": items}
 
 
 @router.post("/api/gates/{period_id}/close")
@@ -37,6 +45,21 @@ def close_gate(period_id: int, authorization: AuthHeader):
             raise HTTPException(404, "交割时段不存在")
         if gate_is_closed(conn, period_id):
             raise HTTPException(409, "申报闸已关闭")
+        blockers = cap_blockers(conn, period_id)
+        if blockers:
+            codes = ", ".join(b["unit_code"] for b in blockers)
+            write_audit(
+                conn,
+                user,
+                "上限拦截",
+                f"period:{period_id}",
+                {"blockers": blockers},
+            )
+            conn.commit()
+            raise HTTPException(
+                409,
+                f"额定出力与申报上限未对齐（{codes}），禁止关闸放行；须先同步上限",
+            )
         conn.execute(
             "UPDATE delivery_periods SET gate_state='closed' WHERE id=?",
             (period_id,),
